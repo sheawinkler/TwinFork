@@ -167,9 +167,10 @@ Use synthetic workloads. With `live-broker`, TwinFork creates new topics and con
 [MIT](LICENSE). The bundled Action includes third-party license notices in its distribution directory.
 
 <!-- CONTRIBUTORS:START -->
-<h2>Contributors <a href="https://github.com/uniqueopensource/TwinFork/graphs/contributors"><img src=".github/contributors/count.svg" alt="2" height="20" align="top"/></a></h2>
+<h2>Contributors <a href="https://github.com/uniqueopensource/TwinFork/graphs/contributors"><img src=".github/contributors/count.svg" alt="3" height="20" align="top"/></a></h2>
 <p>
   <a href="https://github.com/KPhanindraReddy" title="KPhanindraReddy"><img src=".github/contributors/kphanindrareddy.svg" width="40" height="40" alt="KPhanindraReddy"/></a>
   <a href="https://github.com/durgeshmatam" title="durgeshmatam"><img src=".github/contributors/durgeshmatam.svg" width="40" height="40" alt="durgeshmatam"/></a>
+  <a href="https://github.com/jamalstingray" title="jamalstingray"><img src=".github/contributors/jamalstingray.svg" width="40" height="40" alt="jamalstingray"/></a>
 </p>
 <!-- CONTRIBUTORS:END -->
