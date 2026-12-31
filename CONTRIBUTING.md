@@ -1,6 +1,8 @@
 # Contributing to TwinFork
 
-Use stable Rust with rustfmt and Clippy, a C compiler, OpenSSL development libraries, Node 24, Python 3.12 and Git. The bundled GitHub Action targets Node 20. Develop only with synthetic data.
+Use stable Rust with rustfmt and Clippy, a C compiler, OpenSSL development libraries, Node 24, Python 3.12 and Git. Develop only with synthetic data.
+
+The bundled GitHub Action runs on Node 24, as declared in [action.yml](action.yml). The shared [build script](scripts/build.mjs) targets Node 20 syntax when bundling the code.
 
 ## Full validation
 
