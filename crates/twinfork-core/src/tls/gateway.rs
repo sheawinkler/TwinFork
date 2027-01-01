@@ -79,6 +79,9 @@ struct Listener {
 }
 impl Listener {
     fn request(&mut self, mut sock: TcpStream) -> Result<()> {
+        // On macOS accepted sockets inherit the listener's nonblocking mode.
+        // The header reader and TLS handshake use blocking I/O with timeouts.
+        sock.set_nonblocking(false)?;
         sock.set_read_timeout(Some(Duration::from_secs(3)))?;
         sock.set_write_timeout(Some(Duration::from_secs(3)))?;
         let (method, authority, outer) = headers(&mut sock)?;
