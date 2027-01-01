@@ -2,12 +2,13 @@
 use super::*;
 use std::{
     process::Stdio,
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
 use tiny_http::{Header, Request, Response, Server};
 
-fn handle(e: &Engine, name: &str, port: u16, r: &mut Request) -> Result<(u16, Value)> {
+fn handle(e: &Engine, name: &str, port: u16, r: &mut Request) -> Result<(u16, Value, Duration)> {
     let header = |key: &'static str| {
         r.headers()
             .iter()
@@ -21,7 +22,7 @@ fn handle(e: &Engine, name: &str, port: u16, r: &mut Request) -> Result<(u16, Va
         "Use loopback without a browser Origin"
     );
     if r.url() == "/health" {
-        return Ok((200, json!({"ok":true,"fork":name})));
+        return Ok((200, json!({"ok":true,"fork":name}), Duration::ZERO));
     }
     let lease_token = header("X-TwinFork-Lease").unwrap_or_default();
     let external =
@@ -129,14 +130,18 @@ pub(crate) fn apply(
     lease_token: &str,
     external: bool,
     s: Step,
-) -> Result<(u16, Value)> {
+) -> Result<(u16, Value, Duration)> {
     let sqs = s.host == "sqs.local";
     let (latency, mut v, tls) = {
         let _l = e.lock()?;
         let mut f = e.get(name)?;
         ensure!(f.port == Some(port), "Endpoint closed");
         if f.tls && !lease::Lease::authorized(e, &f, lease_token) {
-            return Ok((403, json!({"error":"A live fork lease is required"})));
+            return Ok((
+                403,
+                json!({"error":"A live fork lease is required"}),
+                Duration::ZERO,
+            ));
         }
         if external {
             f.tainted = true;
@@ -171,10 +176,10 @@ pub(crate) fn apply(
             ));
         }
     }
-    thread::sleep(Duration::from_millis(latency));
     Ok((
         v["status"].as_u64().unwrap_or(500) as u16,
         v["body"].clone(),
+        Duration::from_millis(latency),
     ))
 }
 pub fn serve(
@@ -229,16 +234,56 @@ pub fn serve(
             }
         });
     }
-    loop {
-        if !e
-            .get(name)
-            .is_ok_and(|f| f.generation == generation && f.port == Some(port))
-        {
-            break;
+    // Watch the fork even when every worker is delaying a reply. Dropping
+    // the senders interrupts those delays, including on partial startup.
+    thread::scope(|scope| {
+        let mut stops = Vec::new();
+        let mut workers = Vec::new();
+        for _ in 0..4 {
+            let (tx, rx) = mpsc::channel();
+            stops.push(tx);
+            workers.push(
+                thread::Builder::new()
+                    .spawn_scoped(scope, || serve_worker(&server, e, name, port, rx))?,
+            );
         }
-        if let Some(mut req) = server.recv_timeout(Duration::from_millis(300))? {
-            let (code, body) = handle(e, name, port, &mut req)
-                .unwrap_or_else(|err| (400, json!({"error":runtime::redact(&err.to_string())})));
+        while workers.iter().all(|w| !w.is_finished())
+            && e.get(name)
+                .is_ok_and(|f| f.generation == generation && f.port == Some(port))
+        {
+            thread::sleep(POLL);
+        }
+        drop(stops);
+        for w in workers {
+            w.join()
+                .map_err(|_| anyhow::anyhow!("Fixture worker panicked"))??;
+        }
+        Ok(())
+    })
+}
+
+const POLL: Duration = Duration::from_millis(150);
+
+fn serve_worker(
+    server: &Server,
+    e: &Engine,
+    name: &str,
+    port: u16,
+    stop: mpsc::Receiver<()>,
+) -> Result<()> {
+    while stop.try_recv() == Err(mpsc::TryRecvError::Empty) {
+        if let Some(mut req) = server.recv_timeout(POLL)? {
+            let (code, body, delay) = handle(e, name, port, &mut req).unwrap_or_else(|err| {
+                (
+                    400,
+                    json!({"error":runtime::redact(&err.to_string())}),
+                    Duration::ZERO,
+                )
+            });
+            if !delay.is_zero() {
+                // On shutdown, finish committed replies. Dropping req sends a 500.
+                let _ = stop.recv_timeout(delay);
+            }
             let mut reply = Response::from_string(if code == 204 {
                 String::new()
             } else {

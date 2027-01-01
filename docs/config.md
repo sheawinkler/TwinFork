@@ -97,6 +97,8 @@ curl -H 'Content-Type: application/json' -H 'Idempotency-Key: order-8' \
   -d '{"amount":125}' "$url/api.stripe.com/v1/charges"
 ```
 
+The listener handles up to four fixture requests at once. State changes and recordings still happen one at a time under the fork lock. The injected delay starts after each commit, so replies can overlap. Running `twinfork down` ends pending delays early and returns the committed replies.
+
 The ordinary fixture listener accepts a loopback Host header without a browser Origin. Any local process can access the plain HTTP listener. Use HTTPS with a lease or choose offline mode on shared machines. The trusted client command also provides a separate short-lived CONNECT endpoint for reserved test names. Neither endpoint forwards traffic to the Internet or installs a system CA.
 
 See [local services](services.md) for supported endpoints, HTTPS, webhooks, schedules and SQL seeding. See [queue recovery](queues.md) for SQS visibility and native broker checkpoint semantics.
