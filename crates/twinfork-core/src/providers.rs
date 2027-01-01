@@ -39,9 +39,15 @@ fn embedding(seed: u64, model: &str, text: &str, dimensions: usize) -> Vec<f32> 
         .take(dimensions)
         .map(|byte| f32::from(byte) - 127.5)
         .collect();
-    let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
+    // With thousands of coordinates the squared half-integers stop adding
+    // exactly in f32. Round only when writing the normalized coordinates.
+    let norm = vector
+        .iter()
+        .map(|&x| f64::from(x).powi(2))
+        .sum::<f64>()
+        .sqrt();
     for value in &mut vector {
-        *value /= norm;
+        *value = (f64::from(*value) / norm) as f32;
     }
     vector
 }

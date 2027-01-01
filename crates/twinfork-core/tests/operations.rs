@@ -110,6 +110,28 @@ fn embeddings_follow_the_text_across_batches_and_replays() {
 }
 
 #[test]
+fn default_embedding_sizes_keep_unit_length() {
+    for (model, width) in [
+        ("text-embedding-3-small", 1536),
+        ("text-embedding-3-large", 3072),
+    ] {
+        let response = embeddings(
+            &mut State::default(),
+            &Config::default(),
+            json!({"model":model, "input":"example"}),
+        );
+        let row = response["body"]["data"][0]["embedding"].as_array().unwrap();
+        assert_eq!(row.len(), width);
+        let norm = row
+            .iter()
+            .map(|v| v.as_f64().unwrap().powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!((norm - 1.0).abs() < 1e-6, "{model} norm: {norm}");
+    }
+}
+
+#[test]
 fn sdk_base64_decodes_to_the_float_embedding() {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
     let mut state = State::default();
