@@ -467,6 +467,7 @@ pub fn request(
         && result["body"]["ok"] != false;
     if success
         && !f.drop_webhook
+        && !(host == "api.openai.com" && path == "/v1/embeddings" && method == "POST")
         && matches!(method.as_str(), "POST" | "PUT" | "PATCH" | "DELETE")
         && !matches!(
             path,
