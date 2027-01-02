@@ -1,0 +1,39 @@
+name: Provider operation
+description: Request support for a specific operation in a TwinFork provider.
+body:
+  - type: markdown
+    attributes:
+      value: Use only synthetic examples. Leave out credentials, account identifiers and real request or response data.
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and operation
+      placeholder: Amazon S3 ListObjectsV2
+    validations:
+      required: true
+  - type: input
+    id: docs
+    attributes:
+      label: Provider documentation
+      description: Link to the public API reference for this operation, if available.
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Test scenario
+      description: What are you trying to test? What does TwinFork do today?
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Example request
+      description: Show a small SDK call or the method, path and inputs using invented values.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: Describe the response, changes to stored data and any error cases your test needs.
+    validations:
+      required: true

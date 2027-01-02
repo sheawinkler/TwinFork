@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a problem with TwinFork or a replay that behaves differently.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use invented data only. This issue is public. Do not attach real data, credentials, connection files or unreviewed logs.
+        For a replay failure, create a small synthetic case and check the bundle before sharing it. A `.twin` file can include SQL, configuration and recorded events.
+  - type: input
+    id: version
+    attributes:
+      label: TwinFork version
+      description: Paste the output of `twinfork --version`.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Include your OS, version and CPU architecture.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the commands, synthetic fixtures and seed needed to reproduce the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Diagnostics
+      description: Run `twinfork doctor --json` and remove private details before pasting the output. If it fails, describe the error.
+      render: text
+  - type: textarea
+    id: replay
+    attributes:
+      label: Synthetic replay bundle
+      description: If relevant, attach a reviewed ZIP of the synthetic .twin file or give the commands to recreate it.
