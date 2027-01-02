@@ -13,7 +13,6 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-292c34)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.uniqueopensource%2Ftwinfork/versions/0.1.0)
 [![License MIT](https://img.shields.io/badge/license-MIT-006753)](LICENSE)
 [![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/twinfork?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/twinfork)
-[![GitHub stars](https://img.shields.io/github/stars/uniqueopensource/TwinFork?logo=github&label=stars&color=F5B301)](https://github.com/uniqueopensource/TwinFork/stargazers)
 
 </div>
 
