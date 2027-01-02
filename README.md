@@ -1,6 +1,10 @@
-<img src="assets/twinfork-logo.webp" width="148" alt="TwinFork">
+<div align="center">
 
-# TwinFork
+<h1><img src="assets/twinfork-logo.webp" width="34" alt=""> TwinFork</h1>
+
+**Reproduce a failing checkout, isolate the change and replay the shortest failing sequence.**
+
+[Setup guide](https://uniqueoss.com/docs/twinfork) · [Copy install commands](https://uniqueoss.com/#twinforkPackages) · [Watch the checkout replay](#replay-a-checkout-in-vs-code) · [Follow the Kafka walkthrough](https://uniqueoss.com/docs/twinfork#rollback)
 
 [![Release 0.1.0](https://img.shields.io/badge/release-0.1.0-006753)](https://github.com/uniqueopensource/TwinFork/releases/tag/v0.1.0)
 [![TwinFork CI](https://github.com/uniqueopensource/TwinFork/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/uniqueopensource/TwinFork/actions/workflows/ci.yml)
@@ -9,10 +13,22 @@
 [![MCP Registry](https://img.shields.io/badge/MCP-Registry-292c34)](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.uniqueopensource%2Ftwinfork/versions/0.1.0)
 [![License MIT](https://img.shields.io/badge/license-MIT-006753)](LICENSE)
 [![Docker pulls](https://img.shields.io/docker/pulls/uniqueoss/twinfork?logo=docker&logoColor=white&label=docker%20pulls&color=2496ED)](https://hub.docker.com/r/uniqueoss/twinfork)
+[![GitHub stars](https://img.shields.io/github/stars/uniqueopensource/TwinFork?logo=github&label=stars&color=F5B301)](https://github.com/uniqueopensource/TwinFork/stargazers)
 
-[Setup guide](https://uniqueoss.com/docs/twinfork) · [Copy install commands](https://uniqueoss.com/#twinforkPackages) · [Watch the checkout replay](#replay-a-checkout-in-vs-code) · [Follow the Kafka walkthrough](https://uniqueoss.com/docs/twinfork#rollback)
+</div>
 
-**Reproduce a failing checkout, isolate the change and replay the shortest failing sequence.**
+**macOS and Linux (Homebrew)**
+
+```sh
+brew tap uniqueopensource/twinfork https://github.com/uniqueopensource/homebrewtwinfork.git
+brew install uniqueopensource/twinfork/twinfork
+```
+
+**Windows, macOS and Linux (Docker)**
+
+```sh
+docker run --rm uniqueoss/twinfork --help
+```
 
 If TwinFork saves you a debugging session, please [star the repository](https://github.com/uniqueopensource/TwinFork) so other developers can find it. Questions, bug reports and ideas are welcome in [issues](https://github.com/uniqueopensource/TwinFork/issues), and [CONTRIBUTING.md](CONTRIBUTING.md) explains how to build and test.
 
