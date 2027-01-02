@@ -57,9 +57,28 @@ The recorder compares scrubbed outputs and logical timestamps against a fresh ex
 | slack.com | Create and list channels, send, edit or delete messages and read channel history or thread replies. |
 | auth0.local | Create, read and delete users. Obtain a synthetic token with sub and client_id, inspect sessions and revoke them. Discovery and JWKS expose the test public key. |
 | s3.amazonaws.com | Create buckets and store JSON objects, inspect ETags and version IDs, list and delete objects, and reject deletion of a nonempty bucket. |
+| api.openai.com | POST to `/v1/embeddings` to generate deterministic test vectors for one text or a batch. |
 | api.openai.com, api.anthropic.com | PUT a text fixture at /responses/ followed by the SHA-256 hex hash of model, a colon and the last text prompt. POST to /v1/chat/completions, /v1/responses or /v1/messages. A missing seed returns 422. Read a saved reply by appending its ID to the request path. |
 
 These are subsets of each API. The local OIDC signing seed is predictable. Never trust these tokens outside a disposable test. The image and text models do not run inference.
+
+To test a search index, embed the same synthetic text when indexing and querying. With a fixed seed, model and size, each text gets the same unit vector regardless of its position in a batch. **The numbers carry no semantic meaning.** Similar sentences need not be close together.
+
+```json
+{
+  "kind": "http",
+  "host": "api.openai.com",
+  "method": "POST",
+  "path": "/v1/embeddings",
+  "body": {
+    "model": "text-embedding-3-small",
+    "input": ["pear", "apple", "pear"],
+    "dimensions": 8
+  }
+}
+```
+
+Here `data[0].embedding` and `data[2].embedding` match. Supply one nonempty string or up to 2,048 strings. The twin accepts 1–3,072 dimensions, defaulting to 1,536 (3,072 for `text-embedding-3-large`), and at most 262,144 coordinates per request. Omit `encoding_format` for floats or use `base64` for little-endian float32 values. The synthetic usage counts one token per input. Saved traces mask token counts.
 
 Use a `seed` step to join database foreign keys to service identifiers. For example, after the shop migration the following step populates one local customer per matching account.
 

@@ -143,6 +143,26 @@ fn idempotent_requests_and_webhook_delivery() {
     assert!(r.state.pending.is_empty());
     assert_eq!(r.events[3].output["signature"].as_str().unwrap().len(), 64);
 }
+
+#[test]
+fn float_embeddings_survive_a_bundle_round_trip() {
+    let (_dir, engine) = project();
+    put(
+        &engine,
+        json!({"steps":[{
+            "kind":"http", "host":"api.openai.com", "method":"POST", "path":"/v1/embeddings",
+            "body":{"model":"text-embedding-3-small","input":"apple","dimensions":63}
+        }]}),
+    );
+    base(&engine);
+    let report = engine.evaluate("base", None, false, false, None).unwrap();
+    assert_eq!(report["ok"], true);
+    let bundle = Bundle::read(&engine.bundle("base").unwrap()).unwrap();
+    let replay = bundle.replay().unwrap();
+    assert_eq!(replay["fingerprint"], replay["expected"]);
+    assert_eq!(replay["matched"], true);
+}
+
 #[test]
 fn clock_and_replay_shrink() {
     let (d, e) = project();

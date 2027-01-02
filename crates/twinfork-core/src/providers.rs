@@ -26,6 +26,85 @@ fn arg<'a>(body: &'a Value, key: &str) -> Result<&'a str> {
         .with_context(|| format!("Missing {key}"))
 }
 
+/// Synthetic unit vectors for testing index plumbing, with no semantic signal.
+/// Length-prefix the model so e.g. ("a", "bc") and ("ab", "c") have distinct seeds.
+fn embedding(seed: u64, model: &str, text: &str, dimensions: usize) -> Vec<f32> {
+    let source = Sha256::new()
+        .chain_update(seed.to_le_bytes())
+        .chain_update((model.len() as u64).to_le_bytes())
+        .chain_update(model)
+        .chain_update(text);
+    let mut vector: Vec<_> = (0u32..)
+        .flat_map(|i| source.clone().chain_update(i.to_le_bytes()).finalize())
+        .take(dimensions)
+        .map(|byte| f32::from(byte) - 127.5)
+        .collect();
+    // With thousands of coordinates the squared half-integers stop adding
+    // exactly in f32. Round only when writing the normalized coordinates.
+    let norm = vector
+        .iter()
+        .map(|&x| f64::from(x).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    for value in &mut vector {
+        *value = (f64::from(*value) / norm) as f32;
+    }
+    vector
+}
+
+fn embeddings(body: &Value, seed: u64) -> Result<Value> {
+    use base64::engine::general_purpose::STANDARD;
+
+    let model = arg(body, "model")?;
+    let dimensions = match body.get("dimensions") {
+        None if model == "text-embedding-3-large" => 3072,
+        None => 1536,
+        Some(n) => n
+            .as_u64()
+            .filter(|n| (1..=3072).contains(n))
+            .context("dimensions must be an integer from 1 to 3072")? as usize,
+    };
+    let format = match body.get("encoding_format") {
+        None => "float",
+        Some(v) => v.as_str().unwrap_or_default(),
+    };
+    ensure!(
+        matches!(format, "float" | "base64"),
+        "Use float or base64 encoding"
+    );
+    let inputs = match &body["input"] {
+        Value::Array(values) => values.as_slice(),
+        single => std::slice::from_ref(single),
+    };
+    // Bound the whole response before allocating even the first vector.
+    ensure!(
+        (1..=2048).contains(&inputs.len()) && inputs.len() * dimensions <= 262_144,
+        "Expected 1 to 2048 inputs and at most 262144 coordinates"
+    );
+    let texts: Vec<_> = inputs
+        .iter()
+        .map(|v| {
+            v.as_str()
+                .filter(|s| !s.is_empty())
+                .context("Expected non-empty text inputs")
+        })
+        .collect::<Result<_>>()?;
+    let mut data = Vec::with_capacity(texts.len());
+    for (index, text) in texts.iter().enumerate() {
+        let vector = embedding(seed, model, text, dimensions);
+        let value = if format == "base64" {
+            let bytes: Vec<_> = vector.into_iter().flat_map(f32::to_le_bytes).collect();
+            Value::String(STANDARD.encode(bytes))
+        } else {
+            json!(vector)
+        };
+        data.push(json!({"object":"embedding", "index":index, "embedding":value}));
+    }
+    // Usage is synthetic too: one token per input.
+    Ok(json!({"object":"list","model":model,"data":data,
+        "usage":{"prompt_tokens":texts.len(),"total_tokens":texts.len()}}))
+}
+
 pub fn handle(
     st: &mut State,
     s: &Step,
@@ -242,6 +321,15 @@ pub fn handle(
                     return Ok(None)
                 }
                 _ => missing(),
+            }
+        }
+        "api.openai.com" if method == "POST" && path == "/v1/embeddings" => {
+            match embeddings(b, cfg.seed) {
+                Ok(body) => ok(body),
+                Err(e) => response(
+                    400,
+                    json!({"error":{"message":e.to_string(),"type":"invalid_request_error"}}),
+                ),
             }
         }
         "api.openai.com" | "api.anthropic.com" if method == "POST" => {

@@ -10,7 +10,8 @@ description = "TwinFork local test environments, deterministic traces and migrat
 [dependencies]
 anyhow.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# Replay compares saved and regenerated event JSON, including float embeddings.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 tiny_http.workspace = true
 libc = "0.2"
 toml = "0.8"

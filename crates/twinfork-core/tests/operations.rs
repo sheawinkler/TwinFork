@@ -44,6 +44,170 @@ fn issue_comments_are_distinct_from_issues_and_merge_is_terminal() {
     assert_eq!(r.events[2].output["body"][0]["comments"], 1);
     assert_eq!(r.events[4].output["body"]["merged"], true);
 }
+
+fn embeddings(state: &mut State, cfg: &Config, body: Value) -> Value {
+    let step = Step {
+        kind: "http".into(),
+        host: "api.openai.com".into(),
+        method: "POST".into(),
+        path: "/v1/embeddings".into(),
+        body,
+        ..Default::default()
+    };
+    request(state, &step, cfg, &Faults::default(), &Default::default()).unwrap()
+}
+
+#[test]
+fn embeddings_follow_the_text_across_batches_and_replays() {
+    let cfg = Config::default();
+    let mut state = State::default();
+    let body = json!({"model":"small", "input":"café", "dimensions":37});
+    let first = embeddings(&mut state, &cfg, body.clone());
+    assert_eq!(first["status"], 200);
+    let vector = &first["body"]["data"][0]["embedding"];
+    assert_eq!(vector.as_array().unwrap().len(), 37);
+    let norm: f64 = vector
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_f64().unwrap().powi(2))
+        .sum();
+    assert!((norm - 1.0).abs() < 1e-5);
+    state.tick += 1;
+    let batch = embeddings(
+        &mut state,
+        &cfg,
+        json!({
+            "model":"small", "input":["tea","café","café"], "dimensions":37
+        }),
+    );
+    let list = &batch["body"];
+    assert_eq!(list["object"], "list");
+    assert_eq!(list["model"], "small");
+    assert_eq!(list["usage"], json!({"prompt_tokens":3, "total_tokens":3}));
+    assert_eq!(list["data"].as_array().unwrap().len(), 3);
+    for (index, row) in list["data"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(row["object"], "embedding");
+        assert_eq!(row["index"], index);
+        assert_eq!(&row["embedding"] == vector, index != 0);
+    }
+    assert_eq!(embeddings(&mut State::default(), &cfg, body.clone()), first);
+    let other = Config {
+        seed: cfg.seed + 1,
+        ..cfg.clone()
+    };
+    assert_ne!(
+        &embeddings(&mut state, &other, body)["body"]["data"][0]["embedding"],
+        vector
+    );
+    let renamed = embeddings(
+        &mut state,
+        &cfg,
+        json!({"model":"smallc","input":"afé","dimensions":37}),
+    );
+    assert_ne!(&renamed["body"]["data"][0]["embedding"], vector);
+    assert!(state.pending.is_empty() && state.records.is_empty());
+}
+
+#[test]
+fn default_embedding_sizes_keep_unit_length() {
+    for (model, width) in [
+        ("text-embedding-3-small", 1536),
+        ("text-embedding-3-large", 3072),
+    ] {
+        let response = embeddings(
+            &mut State::default(),
+            &Config::default(),
+            json!({"model":model, "input":"example"}),
+        );
+        let row = response["body"]["data"][0]["embedding"].as_array().unwrap();
+        assert_eq!(row.len(), width);
+        let norm = row
+            .iter()
+            .map(|v| v.as_f64().unwrap().powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!((norm - 1.0).abs() < 1e-6, "{model} norm: {norm}");
+    }
+}
+
+#[test]
+fn sdk_base64_decodes_to_the_float_embedding() {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let mut state = State::default();
+    let cfg = Config::default();
+    let mut body = json!({"model":"text-embedding-3-small","input":"example"});
+    let floats = embeddings(&mut state, &cfg, body.clone());
+    let row = &floats["body"]["data"][0]["embedding"];
+    assert_eq!(row.as_array().unwrap().len(), 1536);
+    body["encoding_format"] = json!("base64");
+    let encoded = embeddings(&mut state, &cfg, body);
+    let bytes = STANDARD
+        .decode(encoded["body"]["data"][0]["embedding"].as_str().unwrap())
+        .unwrap();
+    let expected: Vec<u8> = row
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|n| (n.as_f64().unwrap() as f32).to_le_bytes())
+        .collect();
+    assert_eq!(bytes, expected);
+}
+
+#[test]
+fn invalid_embedding_batches_fail_as_one_and_the_next_request_works() {
+    let mut state = State::default();
+    let cfg = Config::default();
+    for input in [
+        json!(""),
+        json!([]),
+        json!(["a", ""]),
+        json!(["a", 2]),
+        json!(vec!["ok"; 2049]),
+        json!(null),
+    ] {
+        let bad = embeddings(&mut state, &cfg, json!({"model":"m","input":input}));
+        assert_eq!(bad["status"], 400);
+        assert!(bad["body"].get("data").is_none());
+    }
+    for body in [
+        json!({"input":"ok"}),
+        json!({"model":"m"}),
+        json!({"model":"m","input":"ok","encoding_format":"hex"}),
+    ] {
+        let bad = embeddings(&mut state, &cfg, body);
+        assert_eq!(bad["status"], 400);
+        assert_eq!(bad["body"]["error"]["type"], "invalid_request_error");
+    }
+    for dimensions in [json!(0), json!(-1), json!(1.5), json!("4"), json!(u64::MAX)] {
+        let bad = embeddings(
+            &mut state,
+            &cfg,
+            json!({"model":"m","input":"ok","dimensions":dimensions}),
+        );
+        assert_eq!(bad["status"], 400);
+    }
+    let bad = embeddings(
+        &mut state,
+        &cfg,
+        json!({"model":"m","input":vec!["ok"; 100], "dimensions":3072}),
+    );
+    assert_eq!(bad["status"], 400);
+    let good = embeddings(
+        &mut state,
+        &cfg,
+        json!({"model":"text-embedding-3-large","input":"ok"}),
+    );
+    assert_eq!(good["status"], 200);
+    assert_eq!(
+        good["body"]["data"][0]["embedding"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3072
+    );
+}
+
 #[test]
 fn every_provider_retries_once_and_enforces_its_own_budget() {
     use hmac::{Hmac, Mac};
