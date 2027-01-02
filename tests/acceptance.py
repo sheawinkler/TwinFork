@@ -17,6 +17,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import socket
 import statistics
 import subprocess
 import tempfile
@@ -132,6 +133,59 @@ class Project(unittest.TestCase):
             f"20 embedded forks with HTTP health probes. Median {statistics.median(times)} ms, slowest {max(times)} ms."
         )
         self.assertEqual(len(self.call("gc", "--ephemeral")["discarded"]), 20)
+
+    def delayed_customers(self, port, count):
+        # Send every request on its own connection before reading any replies.
+        clients = []
+        for i in range(count):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+            self.addCleanup(c.close)
+            c.request(
+                "POST", "/api.stripe.com/v1/customers", json.dumps({"name": f"Test {i}"})
+            )
+            clients.append(c)
+        return clients
+
+    def test_parallel_fixture_latency(self):
+        port = self.call("up")["port"]
+        self.call("inject", "base", "--inject-latency", "1500")
+        self.call("record", "base")
+        start = time.monotonic()
+        clients = self.delayed_customers(port, 3)
+        ids = set()
+        for c in clients:
+            reply = c.getresponse()
+            self.assertEqual(reply.status, 200)
+            ids.add(json.load(reply)["id"])
+        elapsed = time.monotonic() - start
+        self.assertGreaterEqual(elapsed, 1.4)
+        self.assertLess(elapsed, 3)
+        self.assertEqual(len(ids), 3)
+        self.assertEqual(self.call("status", "base")["pending_webhooks"], 3)
+        recording = self.call("record", "base", "--finish")
+        self.assertEqual(recording["count"], 3)
+        self.assertTrue(self.call("replay", recording["bundle"])["matched"])
+
+    def test_down_during_fixture_latency(self):
+        port = self.call("up")["port"]
+        self.call("inject", "base", "--inject-latency", "8000")
+        clients = self.delayed_customers(port, 4)
+        deadline = time.monotonic() + 3
+        while self.call("status", "base")["pending_webhooks"] != 4:
+            self.assertLess(time.monotonic(), deadline, "workers did not commit")
+            time.sleep(0.05)
+        deadline = time.monotonic() + 2
+        self.call("down", "base")
+        for c in clients:
+            self.assertEqual(c.getresponse().status, 200)
+        while time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                    pass
+            except ConnectionRefusedError:
+                return
+            time.sleep(0.05)
+        self.fail("listener stayed open while replies were delayed")
 
     def test_proxy_reset(self):
         base = self.call("up")

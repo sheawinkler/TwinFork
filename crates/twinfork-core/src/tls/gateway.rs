@@ -165,14 +165,16 @@ impl Listener {
                 get("content-type").starts_with("application/x-www-form-urlencoded"),
                 url.next(),
             )?;
-            proxy::apply(
+            let (code, body, delay) = proxy::apply(
                 &self.e,
                 &self.fork.name,
                 port,
                 get("x-twinfork-lease"),
                 matches!(get("x-twinfork-context"), "pr" | "web" | "mcp"),
                 s,
-            )
+            )?;
+            thread::sleep(delay);
+            Ok((code, body))
         })();
         let (code, body) =
             data.unwrap_or_else(|_| (400, json!({"error":"Invalid local test request"})));
