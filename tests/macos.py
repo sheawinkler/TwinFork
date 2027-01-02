@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 cli = Path("target/debug/twinfork").resolve()
@@ -63,3 +64,25 @@ int main(void) {
     assert "#include" in (root / "src/probe.c").read_text()
     tf("exec", "base", "--", "/bin/sh", "-c", "echo blocked > install.pth", code=2)
     print("APFS file cloning, Seatbelt and DYLD trace passed")
+
+    tf("up", "--https")
+    try:
+        # Wait for the CONNECT response before starting TLS. The gateway must
+        # be able to wait for the client's first handshake bytes.
+        handshake = r"""
+import http.client, os, socket, ssl
+from urllib.parse import urlsplit
+proxy = urlsplit(os.environ["HTTPS_PROXY"])
+host = "stripe.twinfork.test"
+with socket.create_connection((proxy.hostname, proxy.port), timeout=5) as sock:
+    sock.sendall(f"CONNECT {host}:443 HTTP/1.1\r\nHost: {host}:443\r\n\r\n".encode())
+    with http.client.HTTPResponse(sock) as reply:
+        reply.begin()
+        assert reply.status == 200
+    with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as tls:
+        assert tls.getpeercert()
+"""
+        tf("client", "base", "--", sys.executable, "-c", handshake)
+    finally:
+        tf("down", "base")
+    print("Reserved fixture TLS handshake passed")
